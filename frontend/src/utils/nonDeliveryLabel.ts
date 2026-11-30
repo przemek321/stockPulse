@@ -50,6 +50,9 @@ export function nonDeliveryLabel(reason: string | null | undefined): string | nu
     // Werdykt 01.09.2026: miękkie 8-K (Material Event GPT) → observation
     case 'material_event_obs':
       return 'miękkie 8-K (obs, werdykt 01.09)';
+    // 01.12.2026: Form 4 BUY kupiony w ofercie (nie z rynku)
+    case 'offering_participation':
+      return 'zakup w ofercie (nie z rynku)';
     default:
       return reason;
   }
@@ -89,6 +92,8 @@ export function nonDeliveryLabelShort(reason: string | null | undefined): string
       return 'byczy 8-K (brak kons.)';
     case 'material_event_obs':
       return 'miękkie 8-K obs';
+    case 'offering_participation':
+      return 'zakup w ofercie';
     default:
       return reason;
   }

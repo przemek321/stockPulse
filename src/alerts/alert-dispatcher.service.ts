@@ -29,6 +29,8 @@ export interface DispatchParams {
   parentTraceId?: string;
   message: string;
 
+  /** Form 4 BUY kupiony w ofercie (przypis filingu) — nie zakup z rynku → DB only, bez pinga. */
+  isOfferingParticipation?: boolean;
   isObservationTicker?: boolean;
   isGptMissingData?: boolean;
   isConsensusGap?: boolean;
@@ -118,7 +120,11 @@ export class AlertDispatcherService {
 
     let suppressedBy: string | null = null;
 
-    if (params.isObservationTicker) {
+    if (params.isOfferingParticipation === true) {
+      // 01.12.2026 (KYMR/Baker Bros.): udział w ofercie to nie sygnał insiderski. Przed 'observation',
+      // żeby powód był precyzyjny także dla tickerów discovery/APLS (i bez pinga „Obserwacja").
+      suppressedBy = 'offering_participation';
+    } else if (params.isObservationTicker) {
       suppressedBy = 'observation';
     } else if (params.isGptMissingData) {
       suppressedBy = 'gpt_missing_data';

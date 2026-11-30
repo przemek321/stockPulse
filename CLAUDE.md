@@ -63,7 +63,7 @@ make shell-app / shell-db     # shell do kontenera / psql
 
 Dev (WSL): `wsl -d Ubuntu bash -c "cd /home/n1copl/stockPulse && docker compose up -d"`
 Prod (Pi 5 / Jetson, aarch64): `docker compose -f docker-compose.yml -f docker-compose.jetson.yml up -d`
-Weryfikacja: `curl http://localhost:3000/api/health` (+`/health/stats`). Testy: `npx jest test/unit` (906 w 47 suitach, stan 25.11.2026), `npx tsc --noEmit`, `npm run lint` (0 nowych); backtest: `scripts/backtest/.venv/bin/pytest -q` (200). Na Pi brak `node_modules` na hoście — jest/tsc: `docker exec stockpulse-app npx jest test/unit`.
+Weryfikacja: `curl http://localhost:3000/api/health` (+`/health/stats`). Testy: `npx jest test/unit` (921 w 48 suitach, stan 01.12.2026), `npx tsc --noEmit`, `npm run lint` (0 nowych); backtest: `scripts/backtest/.venv/bin/pytest -q` (200). Na Pi brak `node_modules` na hoście — jest/tsc: `docker exec stockpulse-app npx jest test/unit`.
 
 ## Setup
 
@@ -106,11 +106,15 @@ End-to-end w 6 kontenerach Docker (app, frontend, postgres+TimescaleDB, redis, p
   DB-only observation, storeSignal skip na sektorze; `semi_supply_chain` = skip PRZED GPT
   **bez wiersza w alerts** — ta kohorta nie gromadzi danych obserwacyjnych); KAŻDY SELL
   (w tym C-suite) → `sell_no_edge`; **discovery Director-only BUY → `SKIP_DISCOVERY_DIRECTOR_ONLY` PRZED GPT
-  (od 02.11.2026, werdykt #2 — bez wiersza w alerts; role mieszane „Director, CEO" = C-suite)** (enum `csuite_sell_no_edge` jest martwy — flaga
+  (od 02.11.2026, werdykt #2 — bez wiersza w alerts; role mieszane „Director, CEO" = C-suite)**; **BUY kupiony w ofercie
+  publicznej (przypis Form 4: underwritten / price to the public / registered direct / public offering) → DB only
+  `offering_participation` (od 01.12.2026, KYMR/Baker Bros.; „private placement" świadomie NIE — OSCR 09.04)**;
+  znacznik 🎯 tylko gdy `REAL_GAME_STOPPED=false` i filer nie jest funduszem — przy stopie gry (domyślnie) linia „⏸ Stop gry real" (enum `csuite_sell_no_edge` jest martwy — flaga
   `isCsuiteSellObservation` w dispatcherze nie ma settera; audyt 02.07).
   **BUY boosty** (backtest-backed): C-suite ×1.3 / Director ×1.15, healthcare/apls/discovery ×1.2,
   apls strict ×1.1. Floor priority MEDIUM dla Director BUY ≥$100K (GPT nie wetuje). Multi-tx
-  aggregation (TASK-03). `sell_no_edge` → SKIP storeSignal (correlation backdoor FIX-07).
+  aggregation (TASK-03; grupa wielu posiadaczy — np. fundusze jednego doradcy — ma `holderCount`>1, a „Udziały po
+  transakcji" to suma posiadaczy). `sell_no_edge` → SKIP storeSignal (correlation backdoor FIX-07).
 - **Form8kPipeline** — GPT per-Item (1.01/2.02/5.02/other). Item 1.03 Bankruptcy → CRITICAL bez GPT.
   Item 2.02: fetch Exhibit 99.1 (wybór pliku `selectExhibit991`: numer 99.1 → goły ex99 → fallback największy press-release-podobny .htm poza wrapperem; fix 05.11.2026) + doklejenie PO `extractItemText` (FIX-10b boundary), consensus
   injection + gap guard (FIX-12; **od 25.11.2026**: `assessReportedPeriod` — gdy okres Finnhub to nie kwartał raportowany, EPS = brak danych
@@ -127,7 +131,7 @@ End-to-end w 6 kontenerach Docker (app, frontend, postgres+TimescaleDB, redis, p
   Redis Sorted Sets, progi `MIN_CONVICTION=0.05` / `MIN_CORRELATED_CONVICTION=0.20`.
   `detectDirectionConflict` (FIX-05). PATTERN_THROTTLE 72h dla 8K/OPTIONS.
 - **AlertDispatcherService** (`src/alerts/alert-dispatcher.service.ts`) — centralny dispatch,
-  `@Logged('alerts')`. **Priority order suppression**: observation > gpt_missing_data >
+  `@Logged('alerts')`. **Priority order suppression**: offering_participation > observation > gpt_missing_data >
   consensus_* > bullish_8k > direction_conflict > sell_no_edge > csuite_sell_no_edge >
   cluster_sell_no_edge > silent_rule > daily_limit. AlertDeliveryGate: **5 alertów/symbol/dzień**
   (`MAX_TELEGRAM_ALERTS_PER_SYMBOL_PER_DAY`), `bypassDailyLimit` dla bankruptcy + options.
@@ -186,7 +190,7 @@ NestJS API `:3000` · Frontend `:3001` · pgAdmin `:5050` · PostgreSQL `:5432` 
 - **priceAtAlert**: zapisywany dla WSZYSTKICH alertów, **PRZED dispatch** (cena wejścia w Telegramie).
 - **tickers.sector**: `healthcare` / `biotech_apls` / `healthcare_discovery` / `semi_supply_chain`. Healthcare-class → boost ×1.2.
 - **tickers.observationOnly**: `true` = alert do DB, NIE na Telegram. Gate w Form4/Form8k/AlertEvaluator/Correlation. WYJĄTEK: `semi_supply_chain` skipowany PRZED GPT bez wiersza w alerts — obserwacja bez danych (apls/discovery mają alerty DB-only).
-- **alerts.nonDeliveryReason**: `observation` / `gpt_missing_data` / `consensus_*` / `bullish_8k_no_edge` / `bullish_no_consensus_data` / `material_event_obs` (od 01.09) / `direction_conflict` / `sell_no_edge` / `csuite_sell_no_edge` (martwy — nigdy nie występuje, patrz Form4Pipeline) / `cluster_sell_no_edge` / `daily_limit` / `telegram_failed` / `null`. Krytyczne dla forward analysis. PUŁAPKA: priorytet suppression maskuje powody — byczy 8-K z missing-data ląduje w `gpt_missing_data`, nie `bullish_*`; w analizach gate'ów filtruj też po `alertDirection`.
+- **alerts.nonDeliveryReason**: `observation` / `gpt_missing_data` / `consensus_*` / `bullish_8k_no_edge` / `bullish_no_consensus_data` / `material_event_obs` (od 01.09) / `offering_participation` (od 01.12 — Form 4 BUY w ofercie publicznej) / `direction_conflict` / `sell_no_edge` / `csuite_sell_no_edge` (martwy — nigdy nie występuje, patrz Form4Pipeline) / `cluster_sell_no_edge` / `daily_limit` / `telegram_failed` / `null`. Krytyczne dla forward analysis. PUŁAPKA: priorytet suppression maskuje powody — byczy 8-K z missing-data ląduje w `gpt_missing_data`, nie `bullish_*`; w analizach gate'ów filtruj też po `alertDirection`.
 - **Sektorowa alpha**: surowy priceChange miesza edge alertu z beta biotechu — uczciwa metryka to `xbiAlpha`/`ibbAlpha` (vs XBI, fallback IBB).
 - **Pomiar outcome na 7d** (nie 3d) — backtest pokazuje edge na 7d, 3d zaniża.
 - **`strict: true` w tsconfig (od 27.09.2026)**: pola encji mają `!` (TypeORM hydruje — NIE dawać wartości domyślnych, zmieniłyby INSERT-y przy synchronize); `catch (err)` = `unknown` → używać `errMsg(err)` / `errCode(err)` z `src/common/utils/error-message.util.ts`, nie `err.message`.
@@ -226,6 +230,7 @@ Patrz `.env.example` (gitignored). Główne:
 - **Finnhub**: klucz API (free 60 req/min) — `/quote` price outcome + discovery mcap/ADV.
 - **Alpha Vantage**: `ALPHA_VANTAGE_API_KEY` (free 25/dzień — consensus FIX-12), `CONSENSUS_TIMEOUT_MS`.
 - **Polygon.io**: `POLYGON_API_KEY` (options collector — CRON off, klucz dla ewentualnego re-enable).
+- **Gra real**: `REAL_GAME_STOPPED` (domyślnie `true` = stop gry po werdykcie #2; `false` przywraca 🎯 — decyzja usera).
 - **Telegram**: token bota + chat ID. **Admin API**: `ADMIN_API_TOKEN` (3 endpointy system-logs).
 - **Bazy**: PostgreSQL + Redis (opcjonalny `REDIS_PASSWORD`).
 

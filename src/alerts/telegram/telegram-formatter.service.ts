@@ -250,10 +250,23 @@ export class TelegramFormatterService {
      * obserwacją) — alerty DB-only nie mogą nosić znacznika 🎯 (lekcja ping COR 02.07).
      */
     qualifiesRealRules?: boolean;
+    /** Stop gry real aktywny (REAL_GAME_STOPPED) — zamiast 🎯 idzie linia ⏸ „tylko pomiar". */
+    realGameStopped?: boolean;
+    /** Cena za akcję (dla grupy: średnia ważona). Brak → linia bez „@ cena". */
+    pricePerShare?: number | null;
+    /** Liczba różnych posiadaczy w grupie (>1 → „Udziały po transakcji" to suma podmiotów). */
+    holderCount?: number;
+    /** Zakup w ofercie (przypis Form 4): adnotacja zamiast linii „Akcja" i znaczników gry. */
+    isOfferingPurchase?: boolean;
   }): string {
     const icon = this.priorityIcon(data.priority);
     const dirIcon = data.analysis.conviction > 0 ? '🟢' : '🔴';
-    const value = this.escapeMarkdown(`$${data.totalValue.toLocaleString('en-US')}`);
+    // 01.12.2026: po „@" stoi CENA za akcję, wartość łączna osobno (wcześniej „@ $wartość_łączna").
+    const total = this.escapeMarkdown(`$${Math.round(data.totalValue).toLocaleString('en-US')}`);
+    const value =
+      data.pricePerShare != null && data.pricePerShare > 0
+        ? `@ ${this.escapeMarkdown(`$${data.pricePerShare.toFixed(2)}`)} \\(łącznie ${total}\\)`
+        : `\\(łącznie ${total}\\)`;
     const timestamp = this.fmtFooterTime();
 
     const lines = [
@@ -261,11 +274,17 @@ export class TelegramFormatterService {
       `*${this.escapeMarkdown(data.priority)}* — \\$${this.escapeMarkdown(data.symbol)} Sygnał Insidera`,
       '',
       `👤 *${this.escapeMarkdown(data.insiderName)}* \\(${this.escapeMarkdown(data.insiderRole ?? 'Nieznana')}\\)`,
-      `• Transakcja: ${this.escapeMarkdown(data.transactionType)} ${this.escapeMarkdown(data.shares.toLocaleString('en-US'))} akcji @ ${value}`,
+      `• Transakcja: ${this.escapeMarkdown(data.transactionType)} ${this.escapeMarkdown(data.shares.toLocaleString('en-US'))} akcji ${value}`,
     ];
 
     if (data.sharesOwnedAfter != null) {
-      lines.push(`• Udziały po transakcji: ${this.escapeMarkdown(data.sharesOwnedAfter.toLocaleString('en-US'))} akcji`);
+      const holders =
+        (data.holderCount ?? 1) > 1 ? ` \\(łącznie ${data.holderCount} podmiotów\\)` : '';
+      lines.push(`• Udziały po transakcji: ${this.escapeMarkdown(data.sharesOwnedAfter.toLocaleString('en-US'))} akcji${holders}`);
+    }
+    const isOffering = data.isOfferingPurchase === true;
+    if (isOffering) {
+      lines.push('🏦 *Zakup w ofercie* \\(cena emisyjna\\) — nie zakup z rynku, bez sygnału');
     }
 
     lines.push(`• Plan 10b5\\-1: ${data.is10b51Plan ? 'TAK' : 'NIE'}`);
@@ -283,15 +302,22 @@ export class TelegramFormatterService {
       `• Conviction: ${this.escapeMarkdown(data.analysis.conviction.toFixed(2))} \\| ` +
         `Wpływ: ${this.escapeMarkdown(data.analysis.price_impact.direction)} / ${this.escapeMarkdown(data.analysis.price_impact.magnitude)}`,
     );
-    // Pakiet 1 fix #5: akcja/horyzont/wejście — kierunek z conviction (spójny z dirIcon)
-    lines.push(
-      this.formatActionLine({
-        kind: 'form4',
-        direction: data.analysis.conviction > 0 ? 'positive' : 'negative',
-        entryPrice: data.entryPrice,
-      }),
-    );
-    if (data.qualifiesRealRules) {
+    // Pakiet 1 fix #5: akcja/horyzont/wejście — kierunek z conviction (spójny z dirIcon).
+    // Zakup w ofercie nie dostaje linii „Akcja" (to nie jest sygnał do zajęcia pozycji).
+    if (!isOffering) {
+      lines.push(
+        this.formatActionLine({
+          kind: 'form4',
+          direction: data.analysis.conviction > 0 ? 'positive' : 'negative',
+          entryPrice: data.entryPrice,
+        }),
+      );
+    }
+    if (isOffering) {
+      // bez znaczników gry
+    } else if (data.realGameStopped === true) {
+      lines.push('⏸ *Stop gry real* \\(werdykt \\#2\\) — tylko pomiar, to NIE jest sygnał do wejścia');
+    } else if (data.qualifiesRealRules) {
       // Chase guard +3% z reguł gry real — powyżej tej ceny sygnał odpuszczamy.
       const maxEntry =
         data.entryPrice != null

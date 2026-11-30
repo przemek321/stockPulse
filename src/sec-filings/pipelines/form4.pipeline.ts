@@ -115,6 +115,23 @@ export const BUY_PRIORITY_FLOOR_MIN_VALUE = 100_000;
  * Buduje prompt z kontekstem (rola, 10b5-1, historia 30 dni) i wysyła do GPT.
  * GPT zwraca strukturalną ocenę wpływu na cenę → alert Telegram.
  */
+/**
+ * Filer-fundusz (encja, nie osoba) — ten sam wzorzec nazw co w narzędziu werdyktu
+ * (`scripts/analysis/werdykt-2026-11-01.py`, `scripts/sql/werdykt3-gates.sql`).
+ */
+const FUND_FILER_RE = /(CAPITAL|FUND|\bLP\b|L\.P\.|LLC|PARTNERS|ADVISORS|MANAGEMENT|HOLDINGS|TRUST)/i;
+export function isFundFiler(insiderName: string | null | undefined): boolean {
+  return FUND_FILER_RE.test(insiderName ?? '');
+}
+
+/**
+ * Stop gry real (REGUŁY §5) — od werdyktu #2 (01.11.2026) obowiązuje do odwołania; domyślnie WŁĄCZONY.
+ * Zdjęcie stopu (np. po werdykcie #3): `REAL_GAME_STOPPED=false` w `.env` + restart aplikacji.
+ */
+export function isRealGameStopped(): boolean {
+  return (process.env.REAL_GAME_STOPPED ?? 'true').trim().toLowerCase() !== 'false';
+}
+
 @Injectable()
 export class Form4Pipeline {
   private readonly logger = new Logger(Form4Pipeline.name);
@@ -162,6 +179,10 @@ export class Form4Pipeline {
      *  z tego filing'u włącznie z primary. */
     aggregateCount?: number;
     aggregateTradeIds?: number[];
+    /** Liczba różnych posiadaczy (linii własności) w grupie; >1 = kilka podmiotów w jednym filingu. */
+    holderCount?: number;
+    /** Zakup w ofercie publicznej wg przypisu Form 4 → DB only `offering_participation` (01.12.2026). */
+    isOfferingPurchase?: boolean;
   }): Promise<{ action: string; symbol: string; traceId?: string }> {
     // Decision tree (post Sprint 18 TASK-02 + TASK-03, 2026-04-22):
     //
@@ -375,10 +396,16 @@ export class Form4Pipeline {
         shares: effectiveShares,
         pricePerShare: effectivePricePerShare,
         totalValue: effectiveValue,
-        sharesOwnedAfter: trade.sharesOwnedAfter ? Number(trade.sharesOwnedAfter) : null,
+        // Grupa: stan policzony przez kolektor (ostatni wiersz per posiadacz, suma między posiadaczami);
+        // wiersz primary to stan tylko pierwszego posiadacza/fill'a (KYMR 30.11.2026: 863k zamiast 12,8M).
+        sharesOwnedAfter: isAggregate && payload.sharesOwnedAfter != null
+          ? payload.sharesOwnedAfter
+          : (trade.sharesOwnedAfter ? Number(trade.sharesOwnedAfter) : null),
         is10b51Plan: trade.is10b51Plan ?? false,
         transactionDate: trade.transactionDate?.toISOString?.() ?? '',
         aggregateCount: payload.aggregateCount,
+        holderCount: payload.holderCount,
+        isOfferingPurchase: payload.isOfferingPurchase === true,
       };
 
       // Historia: wykluczamy siblings z tego samego filing'u (są już zsumowane w parsed)
@@ -541,6 +568,11 @@ export class Form4Pipeline {
       // priceAtAlert istniał tylko w DB). Reużyty przy alertRepo.save niżej.
       const snapshot = await captureAlertSnapshot(this.finnhub, payload.symbol);
 
+      // 01.12.2026: zakup w ofercie (przypis Form 4) — nie sygnał insiderski → DB only.
+      const isOffering = isBuy && parsed.isOfferingPurchase === true;
+      const deliverableBuy =
+        isBuy && rule.name === 'Form 4 Insider BUY' && ticker?.observationOnly !== true && !isOffering;
+
       // Wyślij alert Telegram
       const message = this.formatter.formatForm4GptAlert({
         symbol: payload.symbol,
@@ -555,10 +587,15 @@ export class Form4Pipeline {
         analysis,
         priority,
         entryPrice: snapshot.priceAtAlert,
+        pricePerShare: parsed.pricePerShare,
+        holderCount: parsed.holderCount,
+        isOfferingPurchase: isOffering,
         // Reguły gry real (doc/REGULY-GRY-REAL-2026-07-02.md): znacznik 🎯 wyłącznie
         // dla BUY, które faktycznie pójdzie na Telegram — observation zostaje bez tagu.
-        qualifiesRealRules:
-          isBuy && rule.name === 'Form 4 Insider BUY' && ticker?.observationOnly !== true,
+        // 01.12.2026: nigdy dla funduszy (klasa decyzyjna werdyktu = „Form 4 BUY bez FUND")
+        // ani zakupów w ofercie; przy stopie gry (REAL_GAME_STOPPED) formatter zamienia 🎯 na ⏸.
+        qualifiesRealRules: deliverableBuy && !isFundFiler(parsed.insiderName),
+        realGameStopped: deliverableBuy && isRealGameStopped(),
       });
 
       // TASK-01: centralized dispatch via AlertDispatcherService.
@@ -578,6 +615,7 @@ export class Form4Pipeline {
             // przechodzi przez GPT, więc flaga tu jest aktywna — AlertDispatcher route'uje
             // DB-only z nonDeliveryReason='observation' (priority order: observation first).
             isObservationTicker: ticker?.observationOnly === true,
+            isOfferingParticipation: isOffering,
             isSellNoEdge: !isBuy,
           })
         : buildDispatcherUnavailableFallback({ ticker: payload.symbol, ruleName: rule.name, traceId: payload.traceId });
@@ -631,7 +669,10 @@ export class Form4Pipeline {
       // APLS Faza 3 (09.06.2026): observation alert (biotech_apls) NIE zasila Redis —
       // analog S19-FIX-03b (options-flow). Backtest/forward baseline correlation
       // pozostaje czysty dopóki Faza 4 nie potwierdzi edge'u.
-      const isObservationSuppressed = dispatchResult.suppressedBy === 'observation';
+      // Zakup w ofercie (01.12.2026) też nie zasila korelacji — to nie sygnał insiderski.
+      const isObservationSuppressed =
+        dispatchResult.suppressedBy === 'observation' ||
+        dispatchResult.suppressedBy === 'offering_participation';
 
       // Rejestruj sygnał w CorrelationService
       // Normalizacja conviction z [-2.0, +2.0] (GPT) → [-1.0, +1.0] (CorrelationService)

@@ -246,6 +246,8 @@ export class SummarySchedulerService implements OnModuleInit {
     bullish_no_consensus_data: 'Byczy 8-K (brak danych konsensusu)',
     // Werdykt 01.09.2026: miękkie 8-K (Material Event GPT) → observation
     material_event_obs: 'Miękkie 8-K (obs, werdykt 01.09)',
+    // 01.12.2026: Form 4 BUY kupiony w ofercie (nie z rynku)
+    offering_participation: 'Zakup w ofercie (nie z rynku)',
   };
 
   /**

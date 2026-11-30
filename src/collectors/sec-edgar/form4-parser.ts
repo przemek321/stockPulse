@@ -23,6 +23,70 @@ export interface Form4Transaction {
   is10b51Plan: boolean;
   /** Liczba akcji po transakcji (z <postTransactionAmounts>) */
   sharesOwnedAfter: number | null;
+  /**
+   * Klucz linii własności wiersza: `D` (bezpośrednia) albo `I:<opis>|<przypisy>` (pośrednia przez
+   * konkretny podmiot). Wiersze z różnym kluczem to RÓŻNI posiadacze (np. cztery fundusze jednego
+   * doradcy) — `sharesOwnedAfter` jest wtedy stanem per posiadacz, nie kolejnym stanem jednej pozycji.
+   */
+  ownershipKey: string;
+  /**
+   * Zakup (kod P) opisany w przypisie jako udział w ofercie PUBLICZNEJ (underwritten / registered
+   * direct / „price to the public") — to NIE zakup z rynku: cena i fakt są publiczne od wyceny
+   * oferty (KYMR 30.11.2026, Baker Bros., accession 0001193125-26-482201).
+   */
+  isOfferingPurchase: boolean;
+}
+
+/**
+ * Frazy przypisów Form 4 oznaczające nabycie w ofercie PUBLICZNEJ zamiast na rynku. Celowo wąskie —
+ * fałszywy traf wycisza dostarczenie alertu BUY (zostaje DB-only `offering_participation`).
+ * „Private placement" / PIPE ŚWIADOMIE poza wzorcem: replay 94 historycznych BUY (01.12.2026) pokazał,
+ * że złapałby dostarczony alert rdzenia OSCR 09.04.2026 (CEO Bertolini, $11,9M kupione od spółki) —
+ * osobista decyzja prezesa, niepubliczna przed Form 4, czyli klasa mierzona w werdyktach.
+ */
+export const OFFERING_FOOTNOTE_RE =
+  /underwritten|price to the public|public offering price|registered direct|(?:public|follow-on|secondary) offering/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Zbiera rekurencyjnie identyfikatory `<footnoteId id="F1"/>` spod węzła (po fast-xml-parser: `@_id`). */
+function collectFootnoteIds(node: unknown, out: Set<string> = new Set<string>()): Set<string> {
+  if (Array.isArray(node)) {
+    for (const item of node) collectFootnoteIds(item, out);
+  } else if (typeof node === 'object' && node !== null) {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'footnoteId') {
+        const refs: unknown[] = Array.isArray(value) ? value : [value];
+        for (const ref of refs) {
+          const id: unknown = isRecord(ref) ? ref['@_id'] : undefined;
+          if (typeof id === 'string' || typeof id === 'number') out.add(String(id));
+        }
+      } else {
+        collectFootnoteIds(value, out);
+      }
+    }
+  }
+  return out;
+}
+
+/** Mapa `F1 → tekst` z sekcji `<footnotes>` (brak sekcji / pusty tag → pusta mapa). */
+function parseFootnotes(footnotesNode: unknown): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!isRecord(footnotesNode)) return map;
+  const raw: unknown = footnotesNode.footnote;
+  if (raw === undefined) return map;
+  const list: unknown[] = Array.isArray(raw) ? raw : [raw];
+  for (const fn of list) {
+    if (!isRecord(fn)) continue;
+    const id = fn['@_id'];
+    const text = fn['#text'];
+    if ((typeof id === 'string' || typeof id === 'number') && (typeof text === 'string' || typeof text === 'number')) {
+      map.set(String(id), String(text));
+    }
+  }
+  return map;
 }
 
 /**
@@ -145,18 +209,19 @@ export function parseForm4Xml(xml: string): Form4Transaction[] {
   const docLevel10b51 = aff10b5Raw === '1' || aff10b5Raw === 'true' || aff10b5Raw === 'y';
 
   const transactions: Form4Transaction[] = [];
+  const footnotes = parseFootnotes(ownership.footnotes);
 
   // Transakcje na akcjach zwykłych (non-derivative)
   const nonDerivTxns = xmlElement(ownership.nonDerivativeTable)?.nonDerivativeTransaction ?? [];
   for (const txn of nonDerivTxns) {
-    const parsed = parseTransaction(txn, insiderName, insiderRole, docLevel10b51);
+    const parsed = parseTransaction(txn, insiderName, insiderRole, docLevel10b51, footnotes);
     if (parsed) transactions.push(parsed);
   }
 
   // Transakcje na instrumentach pochodnych (derivative) — np. opcje
   const derivTxns = xmlElement(ownership.derivativeTable)?.derivativeTransaction ?? [];
   for (const txn of derivTxns) {
-    const parsed = parseTransaction(txn, insiderName, insiderRole, docLevel10b51);
+    const parsed = parseTransaction(txn, insiderName, insiderRole, docLevel10b51, footnotes);
     if (parsed) transactions.push(parsed);
   }
 
@@ -172,6 +237,7 @@ function parseTransaction(
   insiderName: string,
   insiderRole: string | null,
   docLevel10b51: boolean,
+  footnotes: Map<string, string> = new Map<string, string>(),
 ): Form4Transaction | null {
   try {
     // Pusty/tekstowy element (<nonDerivativeTransaction/> → '') nie ma pól → jak dotąd shares=0 → skip
@@ -235,6 +301,28 @@ function parseTransaction(
     const sharesOwnedAfter =
       sharesAfterRaw != null ? leafToFloat(sharesAfterRaw) || null : null;
 
+    // Linia własności: D albo I + opis + przypisy opisu (fundusze różnią się zwykle tylko przypisem).
+    const nature = xmlElement(t.ownershipNature);
+    const directRaw: unknown = xmlElement(nature?.directOrIndirectOwnership)?.value ?? nature?.directOrIndirectOwnership ?? '';
+    const isIndirect = String(directRaw).trim().toUpperCase() === 'I';
+    const natureNode = xmlElement(nature?.natureOfOwnership);
+    const natureText: unknown = natureNode?.value ?? '';
+    const ownershipKey = isIndirect
+      ? `I:${String(natureText).trim()}|${[...collectFootnoteIds(nature?.natureOfOwnership)].sort().join(',')}`
+      : 'D';
+
+    // Zakup w ofercie: dowolny przypis podpięty pod wiersz pasuje do OFFERING_FOOTNOTE_RE.
+    let isOfferingPurchase = false;
+    if (transactionType === 'BUY') {
+      for (const id of collectFootnoteIds(t)) {
+        const text = footnotes.get(id);
+        if (text !== undefined && OFFERING_FOOTNOTE_RE.test(text)) {
+          isOfferingPurchase = true;
+          break;
+        }
+      }
+    }
+
     return {
       insiderName,
       insiderRole,
@@ -245,6 +333,8 @@ function parseTransaction(
       transactionDate,
       is10b51Plan,
       sharesOwnedAfter,
+      ownershipKey,
+      isOfferingPurchase,
     };
   } catch {
     return null; // Błędne dane → skip transakcji

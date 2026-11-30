@@ -141,6 +141,8 @@ function txn(overrides: Partial<Form4Transaction>): Form4Transaction {
     transactionDate: new Date('2026-06-09'),
     is10b51Plan: false,
     sharesOwnedAfter: 100_000,
+    ownershipKey: 'D',
+    isOfferingPurchase: false,
     ...overrides,
   };
 }

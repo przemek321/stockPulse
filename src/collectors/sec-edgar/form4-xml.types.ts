@@ -37,7 +37,8 @@
  * - Pusty element (`<derivativeTable/>`, `<reportingOwner></reportingOwner>`) → `''` (string),
  *   NIE obiekt. Stąd `XmlElement<T>` dopuszcza tekst, a dostęp do pól idzie przez `xmlElement()`.
  * - `ignoreAttributes: false`: atrybuty jako klucze `@_nazwa`, tekst obok atrybutów w `#text`
- *   (w Form 4 dotyczy to `<footnoteId id="F1"/>` — parser tego nie czyta).
+ *   (w Form 4 dotyczy to `<footnoteId id="F1"/>` i `<footnote id="F1">` — od 01.12.2026 parser czyta
+ *   je do wykrycia zakupu w ofercie i linii własności; pól liczbowych to nie zmienia).
  * - Elementy z listy `isArray` są ZAWSZE tablicą (także 1 element; pusty tag → `['']`).
  * - Parser nigdy nie zwraca `null` (brak tagu = `undefined`, pusty tag = `''`).
  */
@@ -89,6 +90,19 @@ export interface Form4TransactionXml {
   transactionCoding?: XmlElement<Form4TransactionCodingXml>;
   transactionAmounts?: XmlElement<Form4TransactionAmountsXml>;
   postTransactionAmounts?: XmlElement<Form4PostTransactionAmountsXml>;
+  ownershipNature?: XmlElement<Form4OwnershipNatureXml>;
+}
+
+/** `<natureOfOwnership><value>See Footnotes</value><footnoteId id="F2"/>…</natureOfOwnership>` */
+export interface Form4NatureOfOwnershipXml {
+  value?: XmlLeaf;
+  footnoteId?: unknown;
+}
+
+export interface Form4OwnershipNatureXml {
+  /** `D` (bezpośrednia) / `I` (pośrednia). */
+  directOrIndirectOwnership?: XmlElement<Form4ValueXml>;
+  natureOfOwnership?: XmlElement<Form4NatureOfOwnershipXml>;
 }
 
 export interface Form4ReportingOwnerIdXml {
@@ -123,6 +137,8 @@ export interface Form4OwnershipDocumentXml {
   aff10b5One?: XmlLeaf;
   nonDerivativeTable?: XmlElement<Form4NonDerivativeTableXml>;
   derivativeTable?: XmlElement<Form4DerivativeTableXml>;
+  /** `<footnotes><footnote id="F1">tekst</footnote>…</footnotes>` → `{ footnote: { '#text', '@_id' } | [...] }`. */
+  footnotes?: unknown;
 }
 
 /** Korzeń wyniku `XMLParser.parse()` — obok `ownershipDocument` bywa jeszcze klucz `?xml`. */

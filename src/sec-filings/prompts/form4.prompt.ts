@@ -20,6 +20,10 @@ export interface Form4PromptData {
    *  shares/totalValue są aggregate z całej grupy. Pole informuje GPT że to split-fill
    *  execution — N oddzielnych fill'ów (np. 4×size) w jednym filingu SEC. */
   aggregateCount?: number;
+  /** Liczba różnych posiadaczy (linii własności) w grupie — >1 = kilka podmiotów, nie fille jednej pozycji. */
+  holderCount?: number;
+  /** Zakup w ofercie (przypis Form 4) — nie zakup z rynku. */
+  isOfferingPurchase?: boolean;
 }
 
 export function buildForm4Prompt(
@@ -29,10 +33,27 @@ export function buildForm4Prompt(
   recentFilings: Form4PromptData[],
   tickerProfile?: string | null,
 ): string {
-  const aggregateNote = parsed.aggregateCount && parsed.aggregateCount > 1
-    ? `\n- AGGREGATED: ${parsed.aggregateCount} fills od tego samego insidera w jednym Form 4 filingu ` +
+  const isAggregate = (parsed.aggregateCount ?? 0) > 1;
+  const multiHolder = (parsed.holderCount ?? 1) > 1;
+  let aggregateNote = '';
+  if (isAggregate && multiHolder) {
+    // Kilku posiadaczy (np. fundusze jednego doradcy) — to NIE split-fill jednej pozycji.
+    aggregateNote =
+      `\n- AGGREGATED: ${parsed.aggregateCount} rows for ${parsed.holderCount} separate holders (e.g. affiliated funds) ` +
+      `in one Form 4 filing (values/shares are the sum; "Shares owned after" is the combined holding). ` +
+      `The row count reflects the number of holders, not only order splitting — do not infer market-impact ` +
+      `management or execution strategy from it and do not scale magnitude by the number of rows.`;
+  } else if (isAggregate) {
+    aggregateNote =
+      `\n- AGGREGATED: ${parsed.aggregateCount} fills od tego samego insidera w jednym Form 4 filingu ` +
       `(values/shares są sumą). Split-fill execution to świadoma decyzja (market impact management lub ` +
-      `broker TWAP) — magnitude jest tym silniejsza im więcej fills w jednym dniu.`
+      `broker TWAP) — magnitude jest tym silniejsza im więcej fills w jednym dniu.`;
+  }
+  const offeringNote = parsed.isOfferingPurchase === true
+    ? `\n- OFFERING PARTICIPATION: per the filing footnote these shares were bought in an offering ` +
+      `(underwritten / registered direct public offering) at the offering price — NOT an open-market purchase. ` +
+      `The deal and its price were public when the offering priced; treat this as low-information ` +
+      `(no new signal for the market), regardless of size.`
     : '';
   return `You are a financial analyst specializing in insider trading signals for US healthcare stocks.
 
@@ -49,7 +70,7 @@ TRANSACTION:
 - Total value: $${parsed.totalValue.toLocaleString()}
 - Shares owned after: ${parsed.sharesOwnedAfter != null ? parsed.sharesOwnedAfter.toLocaleString() : 'N/A'}
 - Is 10b5-1 plan (pre-scheduled): ${parsed.is10b51Plan ? 'YES' : 'NO'}
-- Transaction date: ${parsed.transactionDate}${aggregateNote}
+- Transaction date: ${parsed.transactionDate}${aggregateNote}${offeringNote}
 
 RECENT INSIDER ACTIVITY (last 30 days, same company):
 ${recentFilings.length === 0

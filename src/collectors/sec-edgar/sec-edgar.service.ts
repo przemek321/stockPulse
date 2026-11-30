@@ -23,6 +23,24 @@ const SEC_FETCH_TIMEOUT_MS = 30_000;
  * Darmowe API — wymaga tylko User-Agent z emailem.
  * Limit: 10 req/sec.
  */
+/**
+ * Łączny stan posiadania po transakcjach grupy: w obrębie jednej linii własności (`ownershipKey`)
+ * liczy się OSTATNI wiersz (kolejne fille tej samej pozycji), między liniami — suma (różni posiadacze).
+ * Wiersze bez wartości są pomijane; brak jakiejkolwiek wartości → null.
+ */
+export function aggregateSharesOwnedAfter(
+  txns: { ownershipKey: string; sharesOwnedAfter: number | null }[],
+): number | null {
+  const lastPerHolder = new Map<string, number>();
+  for (const t of txns) {
+    if (t.sharesOwnedAfter != null) lastPerHolder.set(t.ownershipKey, t.sharesOwnedAfter);
+  }
+  if (lastPerHolder.size === 0) return null;
+  let sum = 0;
+  for (const v of lastPerHolder.values()) sum += v;
+  return sum;
+}
+
 @Injectable()
 export class SecEdgarService extends BaseCollectorService {
   protected readonly logger = new Logger(SecEdgarService.name);
@@ -278,7 +296,13 @@ export class SecEdgarService extends BaseCollectorService {
           insiderRole: primary.txn.insiderRole,
           transactionType: primary.txn.transactionType,
           is10b51Plan: primary.txn.is10b51Plan,
-          sharesOwnedAfter: group[group.length - 1].txn.sharesOwnedAfter,
+          // Stan po transakcji: ostatni wiersz w obrębie posiadacza, suma między posiadaczami
+          // (KYMR 30.11.2026: 4 fundusze w jednym filingu — pierwszy wiersz to stan tylko jednego).
+          sharesOwnedAfter: aggregateSharesOwnedAfter(group.map(r => r.txn)),
+          holderCount: new Set(group.map(r => r.txn.ownershipKey)).size,
+          // Którykolwiek wiersz grupy kupiony w ofercie → cała grupa traktowana jak oferta
+          // (mieszany filing oferta + rynek jest rzadki; alert i tak zostaje w DB).
+          isOfferingPurchase: group.some(r => r.txn.isOfferingPurchase),
           source: 'SEC_EDGAR',
           traceId: tradeTraceId,
           parentTraceId,

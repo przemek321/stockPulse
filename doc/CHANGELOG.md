@@ -130,6 +130,19 @@ Faza pomiaru: żaden przegląd nie zmienił reguł sygnałowych. Przeglądy i we
 - **25.11 — Signal Timeline: trafność 1D / 3D / 7D** (prośba usera): API timeline zwraca `price7d`, `directionCorrect3d/7d`, a podsumowanie
   `hitRate3d/7d` z liczbą ocenionych; w tabeli kolumna 7D i trzy znaczniki HIT (1·3·7), w pasku „HIT 1D / 3D / 7D" w formacie `67% (3)`.
   Mianownik = tylko alerty z wypełnionym slotem. Słownik zaktualizowany.
+- **01.12 — KYMR / Baker Bros. (alert #2550 z 30.11)**: zakup 4 funduszy w gwarantowanej ofercie publicznej po cenie
+  emisyjnej $150.37 poszedł na Telegram jako „Form 4 Insider BUY" z 🎯 mimo stopu gry. Pięć poprawek naraz
+  (decyzja usera): (1) parser czyta przypisy i linię własności wiersza — BUY z przypisem o ofercie publicznej
+  (`underwritten` / `price to the public` / `registered direct` / `public|follow-on|secondary offering`) → DB only,
+  nowy `nonDeliveryReason='offering_participation'` (przed `observation`, bez pinga, bez linii „Akcja", poza korelacją);
+  (2) „Udziały po transakcji" = ostatni wiersz per posiadacz, suma między posiadaczami (było: pierwszy wiersz —
+  863 586 zamiast 12 813 656); (3) linia transakcji `akcji @ cena (łącznie wartość)` (było `@ wartość łączna`; check
+  audytora `PRICE_LABEL_AMBIGUOUS` łapie już tylko stary format); (4) prompt: wielu posiadaczy w jednym filingu to nie
+  „split-fill / market impact management"; (5) stop gry w kodzie — `REAL_GAME_STOPPED` (domyślnie `true`) daje
+  „⏸ Stop gry real" zamiast 🎯, a 🎯 nigdy dla filera-funduszu (wzorzec nazw jak w werdykcie). Replay nowego parsera
+  na 94 historycznych BUY ≥$100K: wartości 0 różnic; jako oferta oznaczone tylko REPL 11.08 i KYMR 30.11.
+  „Private placement"/PIPE świadomie poza wzorcem (złapałby dostarczony OSCR 09.04 — CEO kupił od spółki).
+  Fixture `test/fixtures/form4/KYMR-0001193125-26-482201.xml`, testy `form4-offering-kymr.spec.ts`. Bez zmian schematu.
 
 ## Czerwiec 2026 — Pakiet 1 + Pakiet 2 (edge fixes + discovery)
 

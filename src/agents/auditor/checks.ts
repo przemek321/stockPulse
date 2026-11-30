@@ -54,7 +54,8 @@ const TEMPLATE_DATE_RE = /przegląd (?:okna obs )?(?:\\?~)?(\d{2})\\?\.(\d{2})(?
 const PREVIOUSLY_ANNOUNCED_RE =
   /previously (announced|disclosed)|wcześniej (ogłoszon|zapowiedzian|zapowiadan|ujawnion|komunikowan)|uprzednio (ogłoszon|ujawnion)|już (ogłoszon|zapowiedzian)/i;
 /** Formatter NIE escapuje `$` w tej linii (w nagłówku `\$PFE` już tak) — akceptujemy oba warianty. */
-const PRICE_LABEL_LINE_RE = /^• Transakcja: .* akcji @ \\?\$.*$/m;
+/** Tylko STARY format (do 01.12.2026): linia kończy się na samej kwocie. Nowy ma „@ cena \(łącznie …\)". */
+const PRICE_LABEL_LINE_RE = /^• Transakcja: .* akcji @ \\?\$[\d,.\\]+$/m;
 const CONCLUSION_LINE_RE = /\*Wniosek GPT:\*\n(.+)\n/;
 const SENTENCE_END_RE = /[.!?)]$/;
 
