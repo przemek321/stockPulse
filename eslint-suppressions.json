@@ -434,7 +434,7 @@
       "count": 1
     },
     "@typescript-eslint/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "src/sec-filings/prompts/form8k-1-01.prompt.ts": {
