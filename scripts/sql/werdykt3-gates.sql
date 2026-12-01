@@ -6,6 +6,9 @@
 --        Progi (01.02.2027 lub N>=10): hit >= 60% ∧ med NET > 0 ∧ śr NET > 0 ∧ wchodzalne >= 50%; N<5 do 01.02 → sunset gry.
 -- ME8K = '8-K Material Event GPT' od 01.09.2026 (obie strony; decyzja obs/sunset przy N>=10). Liczone po ruleName, NIE po
 --        nonDeliveryReason — priorytet tłumienia (bullish_8k > material_event_obs) maskuje powód (werdykt #2 §6).
+-- ME8KB = strona NIEDŹWIEDZIA ME8K (alertDirection='negative') od 01.09.2026 — osobny licznik po przeglądzie 01.12.2026
+--        (doc/ME8K-REVIEW-2026-12-01.md: bycze 3/6 bez edge, niedźwiedzie 4/4 przy N=4 → obserwacja zostaje);
+--        punkt kontrolny: N>=10 zdarzeń albo 15.03.2027.
 -- Konwencje jak werdykt #2: zdarzenie = symbol + kierunek w łańcuchu <=7 dni po sentAt (średnia metryk); hit = surowa
 -- cena 7d w kierunku alertu; alpha = vs XBI; REAL = price1h→price7d w kierunku alertu; NET = REAL − 1%; wchodzalne =
 -- gap price1h vs priceAtAlert <= +3% (chase guard REGUŁ §2).
@@ -29,6 +32,9 @@ tagged AS (
   UNION ALL
   SELECT b.*, 'ME8K' AS tag FROM base b
   WHERE b."ruleName" = '8-K Material Event GPT' AND b."sentAt" >= '2026-09-01'
+  UNION ALL
+  SELECT b.*, 'ME8KB' AS tag FROM base b
+  WHERE b."ruleName" = '8-K Material Event GPT' AND b."sentAt" >= '2026-09-01' AND b."alertDirection" = 'negative'
 ),
 m AS (
   SELECT tag, symbol, d, "sentAt",
@@ -51,7 +57,7 @@ events AS (
 )
 SELECT t.tag, coalesce(e.n, 0), coalesce(e.alerts, 0), coalesce(e.hit, 0), coalesce(e.med_alpha, 0),
        coalesce(e.med_real, 0), coalesce(e.med_net, 0), coalesce(e.mean_net, 0), coalesce(e.pln, 0), coalesce(e.enterable, 0)
-FROM (VALUES ('W3', 1), ('ME8K', 2)) AS t(tag, ord)
+FROM (VALUES ('W3', 1), ('ME8K', 2), ('ME8KB', 3)) AS t(tag, ord)
 LEFT JOIN (
   SELECT tag, count(*) AS n, sum(n_alerts) AS alerts,
          round(avg((signed7d > 0)::int) * 100) AS hit,

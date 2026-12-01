@@ -202,7 +202,15 @@ agenci etap 2, Pi 5, API A/B.
   wszystkie stłumione jako `bullish_8k_no_edge`/`gpt_missing_data`); capture **XLV** (`xlvAtAlert` + sloty 1d/3d/7d) od 01.11 —
   alerty sprzed wdrożenia mają null. Reguła benchmarku (SIC 283x → XBI, reszta → XLV) obowiązuje dopiero od werdyktu #3.
 
-## 2027-03-15 — FIX-16 shadow #3 + bullish-8K gate #3 (po Q4 earnings; zapis 25.11.2026)
+## ~~N=10 — 8-K Material Event GPT: decyzja obs/sunset~~ ✅ WYKONANY 01.12.2026 — OBSERWACJA ZOSTAJE
+
+[Raport](ME8K-REVIEW-2026-12-01.md). N=10 zdarzeń, hit 70%, med REAL +0,58% — ale podział: **bycze 3/6, med REAL −1,4%**
+(i tak tłumione bramką byczych 8-K), **niedźwiedzie 4/4, med REAL +7,6%** (wynik niosą SMMT 16.11 i GDRX 23.11; łącznie
+z próbą z 01.09 niedźwiedzie 4/7). Decyzja usera: bez sunsetu, bez promocji, kod pipeline'u bez zmian. Nowy licznik
+`ME8KB` (sama strona niedźwiedzia, `scripts/sql/werdykt3-gates.sql`); **punkt kontrolny: N≥10 zdarzeń niedźwiedzich
+albo 15.03.2027**, zależnie co pierwsze.
+
+## 2027-03-15 — FIX-16 shadow #3 + bullish-8K gate #3 + ME8K niedźwiedzie (po Q4 earnings; zapis 25.11.2026, dopisek 01.12)
 
 Kryteria bez zmian wobec poprzednich przeglądów ([raport #2](FIX-16-BULLISH-8K-REVIEW-2026-11-25.md)):
 
@@ -213,6 +221,9 @@ Kryteria bez zmian wobec poprzednich przeglądów ([raport #2](FIX-16-BULLISH-8K
   (stan 25.11: N=30, hit 43%).
 - **Wyjątek `ma`** (`bullish_8k_no_edge`, `catalystType='ma'`): przy N≥3 hit ≥2/3 → rozważyć (stan: ABBV ✅, ABBV ✗, UHS #2545 w pomiarze).
 - **Beaty EPS >+100%** (byczy 2.02): przy N≥3 i ≥2/3 z REAL 7d <0 → rozważyć kierowanie do DB-only (stan: 2/2 przeciw callowi).
+- **8-K Material Event GPT, strona niedźwiedzia** (dopisek 01.12.2026, [raport](ME8K-REVIEW-2026-12-01.md)): licznik `ME8KB`
+  (stan 01.12: N=4/10, hit 4/4, med REAL +7,63%, wchodzalne 3/4); przegląd tu albo wcześniej przy N≥10. Raportować hit,
+  medianę i średnią REAL oraz wynik bez dwóch największych zdarzeń; próg decyzji nie jest pre-zarejestrowany.
 - Alerty 2.02 sprzed i po 06.11 (fix Exhibit 99.1) raportować osobno. Dwa znane błędy danych konsensusu (prognoza całoroczna
   w `extractRevenue`, poprzedni kwartał z Finnhub) — jeśli do tego czasu zostaną naprawione, dzielić próbkę także po dacie poprawki.
 

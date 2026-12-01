@@ -13,6 +13,8 @@
 # 01.11.2026 (werdykt #2): ten sam przebieg dopisuje do logu dwa liczniki pre-zarejestrowane przy werdykcie #2
 # (scripts/sql/werdykt3-gates.sql): W3 = werdykt #3 „core + rdzeń+" (Form 4 BUY sector='healthcare' od 01.11) i
 # ME8K = 8-K Material Event GPT od 01.09 liczony po ruleName. Każdy z jednorazowym pingiem przy N>=10.
+# 01.12.2026 (przegląd ME8K, doc/ME8K-REVIEW-2026-12-01.md — obserwacja zostaje): dodatkowy licznik ME8KB = sama strona
+# niedźwiedzia tej reguły; ping przy N>=10 (punkt kontrolny: N>=10 albo 15.03.2027).
 #
 # Użycie:  csuite-gate.sh            (tryb cron: log + ping Telegram per tier gdy N>=10, ponawiany aż ok:true)
 #          csuite-gate.sh --print    (pełna tabela zdarzeń na stdout)
@@ -39,6 +41,7 @@ w3_line() {  # $1..$10 = pola W3_SUMMARY
   case "$1" in
     W3)   echo "W3 core+rdzeń+ (od 01.11) N=$2/$GATE_N (alertów $3) hit=$4% medα=$5pp medREAL=$6% medNET=$7% (śr NET $8, suma $9 PLN @${POS_PLN}) wchodzalne=${10}/$2" ;;
     ME8K) echo "ME8K 8-K Material Event (od 01.09, po ruleName) N=$2/$GATE_N (alertów $3) hit=$4% medα=$5pp medREAL=$6% (śr NET $8) wchodzalne=${10}/$2" ;;
+    ME8KB) echo "ME8KB 8-K Material Event NIEDŹWIEDZIE (od 01.09) N=$2/$GATE_N (alertów $3) hit=$4% medα=$5pp medREAL=$6% (śr NET $8) wchodzalne=${10}/$2" ;;
   esac
 }
 w3_progi() {  # werdykt #3: hit>=60 ∧ med NET>0 ∧ śr NET>0 ∧ wchodzalne>=50%
@@ -92,7 +95,8 @@ EOSQL
   echo "LICZNIKI WERDYKTU #2 (01.11.2026; progi W3 na NET = REAL − 1%, jak warunek promocji z 01.09)"
   echo "$W3_SUMMARY" | while IFS='|' read -r A B C D E F G H I J; do
     [ "$A" = "W3" ] && echo "  $(w3_line "$A" "$B" "$C" "$D" "$E" "$F" "$G" "$H" "$I" "$J") | $(w3_progi "$A" "$B" "$C" "$D" "$E" "$F" "$G" "$H" "$I" "$J")"
-    [ "$A" = "ME8K" ] && echo "  $(w3_line "$A" "$B" "$C" "$D" "$E" "$F" "$G" "$H" "$I" "$J") | decyzja obs/sunset przy N>=$GATE_N"
+    [ "$A" = "ME8K" ] && echo "  $(w3_line "$A" "$B" "$C" "$D" "$E" "$F" "$G" "$H" "$I" "$J") | przegląd 01.12.2026: obserwacja zostaje"
+    [ "$A" = "ME8KB" ] && echo "  $(w3_line "$A" "$B" "$C" "$D" "$E" "$F" "$G" "$H" "$I" "$J") | punkt kontrolny: N>=$GATE_N albo 15.03.2027"
   done
   exit 0
 fi
@@ -145,6 +149,7 @@ echo "$W3_SUMMARY" | while IFS='|' read -r TAG N ALERTS HIT MA MR MNET MEANNET P
     case "$TAG" in
       W3)   HEAD="📐 Werdykt #3 core+rdzeń+: N=$N osiągnięte → przegląd wcześniej niż 01.02.2027 (KALENDARZ). To NIE sygnał." ;;
       ME8K) HEAD="📐 8-K Material Event GPT: N=$N osiągnięte → decyzja obs/sunset (KALENDARZ, teczka z 01.09). To NIE sygnał." ;;
+      ME8KB) HEAD="📐 8-K Material Event GPT, strona niedźwiedzia: N=$N osiągnięte → przegląd (KALENDARZ, zapis 01.12.2026). To NIE sygnał." ;;
     esac
     RESP=$(curl -s -m 30 -w '\nHTTP:%{http_code}' -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
       --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${HEAD} ${LINE}. Szczegóły: scripts/csuite-gate.sh --print")

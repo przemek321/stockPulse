@@ -130,6 +130,9 @@ Faza pomiaru: żaden przegląd nie zmienił reguł sygnałowych. Przeglądy i we
 - **25.11 — Signal Timeline: trafność 1D / 3D / 7D** (prośba usera): API timeline zwraca `price7d`, `directionCorrect3d/7d`, a podsumowanie
   `hitRate3d/7d` z liczbą ocenionych; w tabeli kolumna 7D i trzy znaczniki HIT (1·3·7), w pasku „HIT 1D / 3D / 7D" w formacie `67% (3)`.
   Mianownik = tylko alerty z wypełnionym slotem. Słownik zaktualizowany.
+- **01.12 — przegląd 8-K Material Event GPT przy N=10** ([raport](ME8K-REVIEW-2026-12-01.md), decyzja usera): obserwacja zostaje, reguły bez zmian.
+  N=10 zdarzeń hit 70%, ale bycze 3/6 (med REAL −1,4%), niedźwiedzie 4/4 (med REAL +7,6%, wynik niosą SMMT 16.11 i GDRX 23.11). Nowy licznik
+  `ME8KB` (strona niedźwiedzia) w `scripts/csuite-gate.sh`; punkt kontrolny N≥10 albo 15.03.2027.
 - **01.12 — KYMR / Baker Bros. (alert #2550 z 30.11)**: zakup 4 funduszy w gwarantowanej ofercie publicznej po cenie
   emisyjnej $150.37 poszedł na Telegram jako „Form 4 Insider BUY" z 🎯 mimo stopu gry. Pięć poprawek naraz
   (decyzja usera): (1) parser czyta przypisy i linię własności wiersza — BUY z przypisem o ofercie publicznej

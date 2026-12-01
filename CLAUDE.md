@@ -31,7 +31,7 @@ Kalendarz decyzyjny ([KALENDARZ](doc/KALENDARZ-WALIDACJI-2026.md), przypominany 
 | Data | Przegląd |
 |---|---|
 | **01.02.2027** (lub N=10) | **Werdykt #3 core+rdzeń+** (N≥10 forward od 01.11, hit ≥60%, med+śr REAL >0, ≥50% wchodzalnych → zdjęcie stopu gry; N<5 → sunset gry) + przegląd rdzeń+ large-cap; sub-gate C-suite #2 trwa równolegle (T1 6/10 FAIL 4/5) |
-| 15.03.2027 | FIX-16 shadow #3 + bullish-8K #3 (po Q4; N≥3 `would_uncap`; wyjątek `ma` N≥3; beaty >+100% N≥3) |
+| 15.03.2027 | FIX-16 shadow #3 + bullish-8K #3 (po Q4; N≥3 `would_uncap`; wyjątek `ma` N≥3; beaty >+100% N≥3) + 8-K Material Event strona niedźwiedzia (licznik `ME8KB`, wcześniej przy N≥10) |
 
 Wykonane przeglądy (wszystkie bez zmiany reguł sygnałowych): APLS Faza 4 10.07 (insufficient data), discovery 27.07
 (bez promocji), FIX-16 25.08 (1/6), werdykt #1 01.09, bullish-8K 07.09 (bez zawężenia), C-suite 23.09, audytor 29.09
@@ -39,7 +39,7 @@ Wykonane przeglądy (wszystkie bez zmiany reguł sygnałowych): APLS Faza 4 10.0
 25.11 ([raport](doc/FIX-16-BULLISH-8K-REVIEW-2026-11-25.md): FIX-16 2/9 `would_uncap` — insufficient N; bullish N=30 hit 43% → bez
 zawężenia; sub-hip. `bullish_no_consensus_data` zamknięta; znalezione 2 błędy danych konsensusu — `extractRevenue` brał prognozę
 całoroczną, a EPS z Finnhub pochodził często z poprzedniego kwartału (6 z 9 zapisów shadow) — **naprawione 25.11, decyzja usera;
-analizy 8-K Item 2.02 dziel na przed / od 26.11.2026**). Wiążące definicje metryk
+analizy 8-K Item 2.02 dziel na przed / od 26.11.2026**), **8-K Material Event GPT przy N=10 01.12 ([raport](doc/ME8K-REVIEW-2026-12-01.md): obserwacja zostaje — bycze 3/6, niedźwiedzie 4/4 przy N=4)**. Wiążące definicje metryk
 pre-zarejestrowane 02.07 w KALENDARZU. Narzędzie werdyktu: `scripts/analysis/werdykt-2026-11-01.py <katalog z CSV>`.
 
 ## Opis projektu
@@ -85,7 +85,7 @@ End-to-end w 6 kontenerach Docker (app, frontend, postgres+TimescaleDB, redis, p
   Director ≥$500K (role-only) **tylko przy mcap ≥ $10B (rdzeń+) — od 02.11.2026 Director-only nie rejestruje
   small/mid-capów** (`ok_director_largecap`, werdykt #2) → mcap ≥$250M + ADV ≥$1M → auto-rejestracja
   `sector='healthcare_discovery'`, observation mode; **od 19.10 mcap ≥ $10B → `sector='healthcare'`,
-  `observationOnly=false` (rdzeń+, delivery, ping 🎯)**. Sub-gate C-suite: `scripts/csuite-gate.sh` (T1/T2 + od 01.11 liczniki `W3` werdyktu #3 i `ME8K` 8-K Material Event, `logs/csuite-gate.log`).
+  `observationOnly=false` (rdzeń+, delivery, ping 🎯)**. Sub-gate C-suite: `scripts/csuite-gate.sh` (T1/T2 + od 01.11 liczniki `W3` werdyktu #3, `ME8K` 8-K Material Event i od 01.12 `ME8KB` — jego strona niedźwiedzia, `logs/csuite-gate.log`).
 - **PDUFA.bio** — **WYŁĄCZONY 21.06** (c65a7cb): upstream przepisany na client-side render →
   HTTP 404 dla scrapera. Dane `pdufa_catalysts` nieodświeżane od 19.06 (ostatnia przyszła
   data: VERA 07.07 — potem sekcja PDUFA w raporcie pusta). Decyzja do podjęcia:
